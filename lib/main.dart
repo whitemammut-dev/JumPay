@@ -1197,12 +1197,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 label: const Text('Scan Peer QR'),
                 onPressed: _openQrScannerModal,
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _showPaymentRequestQr,
-                icon: const Icon(Icons.request_quote),
-                label: const Text('Generate Payment Request QR'),
-              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1216,6 +1210,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _showPaymentRequestQr,
+          icon: const Icon(Icons.request_quote),
+          label: const Text('Generate Payment Request QR'),
         ),
         const Divider(height: 32),
         const Text('Or Paste Offline Contact URI Manually:', style: TextStyle(fontWeight: FontWeight.bold)),
