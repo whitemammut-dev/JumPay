@@ -1,0 +1,38 @@
+services:
+  jumpay-server:
+    build: .
+    container_name: jumpay-server
+    restart: unless-stopped
+    environment:
+      - JUMPAY_ALLOW_EXTERNAL=1
+      - JUMPAY_BIND_HOST=0.0.0.0
+      - JUMPAY_BIND_PORT=8767
+      - JUMPAY_DATA_DIR=/data/jumpay
+      - JUMPAY_SECRETS_DIR=/data/secrets
+      - JUMPAY_ADMIN_TOKEN=${JUMPAY_ADMIN_TOKEN:-change-this-admin-secret}
+      - JUMPAY_PUBLIC_TESTNET=off
+    volumes:
+      - jumpay_data:/data
+    expose:
+      - "8767"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: jumpay-caddy-tls
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${JUMPAY_DOMAIN:-jumpay.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - jumpay-server
+
+volumes:
+  jumpay_data:
+  caddy_data:
+  caddy_config:

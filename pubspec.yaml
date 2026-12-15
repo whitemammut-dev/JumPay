@@ -1,0 +1,27 @@
+name: jumpay_app
+description: JUMPAY V6.4 Full-Stack P2P Offline & Online Payment Client
+publish_to: 'none'
+version: 6.4.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cryptography: ^2.7.0
+  universal_ble: ^0.17.0
+  local_auth: ^2.3.0
+  shared_preferences: ^2.3.3
+  http: ^1.2.2
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^6.0.2
+  permission_handler: ^11.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

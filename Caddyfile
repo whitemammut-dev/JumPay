@@ -1,0 +1,7 @@
+{$DOMAIN} {
+    encode gzip zstd
+    reverse_proxy jumpay-server:8767 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
