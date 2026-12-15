@@ -86,35 +86,42 @@ class MultiTransportRouter {
 
   Future<void> _startBlePeripheral() async {
     try {
-      final supported = await UniversalBle.supportsPeripheralApi();
-      if (!supported) return;
+      final capabilities = await UniversalBlePeripheral.getCapabilities();
+      if (!capabilities.supportsPeripheralMode) return;
 
-      UniversalBle.onWriteRequest = (deviceId, characteristicId, value, offset) async {
-        try {
-          final frame = jsonDecode(utf8.decode(value)) as Map<String, dynamic>;
-          final msgId = frame['m'] as String;
-          final idx = frame['i'] as int;
-          final total = frame['t'] as int;
-          final chunk = frame['d'] as String;
+      UniversalBlePeripheral.setWriteRequestHandlers(
+        (deviceId, characteristicId, offset, value) {
+          try {
+            if (value == null) return null;
+            final frame = jsonDecode(utf8.decode(value)) as Map<String, dynamic>;
+            final msgId = frame['m'] as String;
+            final idx = frame['i'] as int;
+            final total = frame['t'] as int;
+            final chunk = frame['d'] as String;
 
-          final bucket = _bleReassembly.putIfAbsent(msgId, () => {});
-          bucket[idx] = chunk;
+            final bucket = _bleReassembly.putIfAbsent(msgId, () => {});
+            bucket[idx] = chunk;
 
-          if (bucket.length == total) {
-            final fullJson = List.generate(total, (i) => bucket[i] ?? '').join();
-            _bleReassembly.remove(msgId);
-            final decoded = jsonDecode(fullJson) as Map<String, dynamic>;
-            onPacketReceived(decoded, 'Bluetooth Low Energy (BLE Mesh)');
-          }
-        } catch (_) {}
-        return PeripheralWriteRequestResult();
-      };
+            if (bucket.length == total) {
+              final fullJson = List.generate(total, (i) => bucket[i] ?? '').join();
+              _bleReassembly.remove(msgId);
+              final decoded = jsonDecode(fullJson) as Map<String, dynamic>;
+              onPacketReceived(decoded, 'Bluetooth Low Energy (BLE Mesh)');
+            }
+          } catch (_) {}
+          return PeripheralWriteRequestResult(
+            value: value,
+            offset: offset,
+            status: 0,
+          );
+        },
+      );
 
-      await UniversalBle.addService(
-        PeripheralService(
+      await UniversalBlePeripheral.addService(
+        BlePeripheralService(
           uuid: jumpayServiceUuid,
           characteristics: [
-            PeripheralCharacteristic(
+            BlePeripheralCharacteristic(
               uuid: jumpayPacketCharUuid,
               properties: [
                 CharacteristicProperty.read,
@@ -131,8 +138,9 @@ class MultiTransportRouter {
         ),
       );
 
-      await UniversalBle.startAdvertising(
-        PeripheralPlatformConfig(
+      await UniversalBlePeripheral.startAdvertising(
+        services: [jumpayServiceUuid],
+        platformConfig: PeripheralPlatformConfig(
           android: PeripheralAndroidOptions(addManufacturerDataInScanResponse: true),
         ),
       );

@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   cryptography: ^2.7.0
-  universal_ble: ^0.17.0
+  universal_ble: ^3.5.0
   local_auth: ^2.3.0
   shared_preferences: ^2.3.3
   http: ^1.2.2
