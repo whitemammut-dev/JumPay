@@ -1,7 +1,7 @@
 name: jumpay_app
-description: JUMPAY V6.4 Full-Stack P2P Offline & Online Payment Client
+description: JUMPAY V6.5 Full-Stack P2P Offline & Online Payment Client
 publish_to: 'none'
-version: 6.4.0+1
+version: 6.5.0+1
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

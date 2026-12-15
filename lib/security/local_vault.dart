@@ -123,6 +123,18 @@ class LocalVault {
     if (balance != null) await prefs.setDouble(_kBalance, balance);
   }
 
+  Future<void> importRecoverySeed(String seedHex) async {
+    final normalized = seedHex.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized)) {
+      throw const FormatException('Recovery seed must be exactly 64 hexadecimal characters.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey(_kPinHash)) {
+      throw StateError('Set up a wallet PIN before importing a recovery seed.');
+    }
+    await prefs.setString(_kSeedHex, normalized);
+  }
+
   /// Replay-protection ledger: returns true if tx_id is new and marks it as processed.
   Future<bool> claimIncomingTxId(String txId) async {
     final prefs = await SharedPreferences.getInstance();
@@ -157,8 +169,33 @@ class LocalVault {
 
   Future<void> saveContact(Map<String, dynamic> contact) async {
     final contacts = await loadContacts();
-    contacts.removeWhere((c) => c['device_id'] == contact['device_id']);
-    contacts.add(contact);
+    final deviceId = contact['device_id']?.toString();
+    final address = contact['address']?.toString().toLowerCase();
+    final existingIndex = contacts.indexWhere((saved) {
+      final savedDeviceId = saved['device_id']?.toString();
+      final savedAddress = saved['address']?.toString().toLowerCase();
+      return (deviceId != null && deviceId.isNotEmpty && savedDeviceId == deviceId) ||
+          (address != null && address.isNotEmpty && savedAddress == address);
+    });
+    if (existingIndex == -1) {
+      contacts.add(Map<String, dynamic>.from(contact));
+    } else {
+      contacts[existingIndex] = {...contacts[existingIndex], ...contact};
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kContacts, jsonEncode(contacts));
+  }
+
+  Future<void> deleteContact(Map<String, dynamic> contact) async {
+    final contacts = await loadContacts();
+    final deviceId = contact['device_id']?.toString();
+    final address = contact['address']?.toString().toLowerCase();
+    contacts.removeWhere((saved) {
+      final savedDeviceId = saved['device_id']?.toString();
+      final savedAddress = saved['address']?.toString().toLowerCase();
+      return (deviceId != null && deviceId.isNotEmpty && savedDeviceId == deviceId) ||
+          (address != null && address.isNotEmpty && savedAddress == address);
+    });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kContacts, jsonEncode(contacts));
   }

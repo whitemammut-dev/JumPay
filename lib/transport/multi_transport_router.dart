@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:universal_ble/universal_ble.dart';
+import 'lan_transport.dart';
 
 /// Multi-Transport Engine with BLE MTU Chunking, Runtime Permissions & Auto-Outbox Sync.
 class MultiTransportRouter {
@@ -14,9 +15,8 @@ class MultiTransportRouter {
   static const int bleChunkPayloadSize = 160; // Safe below Android default 185/247 MTU
 
   final void Function(Map<String, dynamic> incomingPacket, String viaTransport) onPacketReceived;
-  RawDatagramSocket? _udpSocket;
-  ServerSocket? _tcpServer;
-  Timer? _beaconTimer;
+  late final LanTransport _lanTransport =
+      LanTransport(onPacketReceived: onPacketReceived);
 
   // Reassembly buffer for chunked BLE writes: senderId -> {total, chunks}
   final Map<String, Map<int, String>> _bleReassembly = {};
@@ -24,6 +24,7 @@ class MultiTransportRouter {
   MultiTransportRouter({required this.onPacketReceived});
 
   Future<void> requestRuntimePermissions() async {
+    if (kIsWeb) return;
     await [
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
@@ -34,54 +35,9 @@ class MultiTransportRouter {
   }
 
   Future<void> startOfflineListeners(String myDeviceId, String myContactUri) async {
-    await requestRuntimePermissions();
-    await _startLanListeners(myDeviceId, myContactUri);
-    await _startBlePeripheral();
-  }
-
-  Future<void> _startLanListeners(String myDeviceId, String myContactUri) async {
-    try {
-      _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, lanDiscoveryPort, shared: true);
-      _tcpServer!.listen((Socket client) {
-        final buffer = StringBuffer();
-        client.cast<List<int>>().transform(utf8.decoder).listen(
-          buffer.write,
-          onDone: () {
-            try {
-              final msg = jsonDecode(buffer.toString()) as Map<String, dynamic>;
-              onPacketReceived(msg, 'Wi-Fi / Hotspot Direct TCP');
-            } catch (_) {}
-            client.close();
-          },
-        );
-      });
-
-      _udpSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, lanDiscoveryPort, reuseAddress: true);
-      _udpSocket!.broadcastEnabled = true;
-      _udpSocket!.listen((RawSocketEvent event) {
-        if (event == RawSocketEvent.read) {
-          final dg = _udpSocket!.receive();
-          if (dg != null) {
-            try {
-              final decoded = jsonDecode(utf8.decode(dg.data)) as Map<String, dynamic>;
-              if (decoded['type'] == 'JUMPAY_PEER_BEACON' && decoded['device_id'] != myDeviceId) {
-                decoded['ip'] = dg.address.address;
-                onPacketReceived(decoded, 'Wi-Fi / LAN Discovery');
-              }
-            } catch (_) {}
-          }
-        }
-      });
-
-      _beaconTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-        final beacon = utf8.encode(jsonEncode({
-          'type': 'JUMPAY_PEER_BEACON',
-          'device_id': myDeviceId,
-          'contact_uri': myContactUri,
-        }));
-        _udpSocket?.send(beacon, InternetAddress('255.255.255.255'), lanDiscoveryPort);
-      });
-    } catch (_) {}
+    if (!kIsWeb) await requestRuntimePermissions();
+    await _lanTransport.start(myDeviceId, myContactUri);
+    if (!kIsWeb) await _startBlePeripheral();
   }
 
   Future<void> _startBlePeripheral() async {
@@ -169,13 +125,11 @@ class MultiTransportRouter {
     }
 
     // 2. Direct Wi-Fi / Hotspot LAN TCP
-    if (peerLanIp != null && peerLanIp.isNotEmpty) {
+    if (!kIsWeb && peerLanIp != null && peerLanIp.isNotEmpty) {
       try {
-        final socket = await Socket.connect(peerLanIp, lanDiscoveryPort, timeout: const Duration(seconds: 3));
-        socket.write(jsonEncode(packet));
-        await socket.flush();
-        await socket.close();
-        return 'Wi-Fi / Hotspot Direct TCP';
+        if (await _lanTransport.send(packet, peerLanIp)) {
+          return 'Wi-Fi / Hotspot Direct TCP';
+        }
       } catch (_) {}
     }
 
@@ -229,8 +183,6 @@ class MultiTransportRouter {
   }
 
   void dispose() {
-    _beaconTimer?.cancel();
-    _udpSocket?.close();
-    _tcpServer?.close();
+    _lanTransport.dispose();
   }
 }
